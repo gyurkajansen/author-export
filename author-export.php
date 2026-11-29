@@ -1,12 +1,13 @@
 <?php
 /**
  * Plugin Name: Author Export
- * Description: Overview and CSV export of all users, including the number of publications and the date of the most recent publication. 
- * Can be found under Tools > Author export.
- * Version: 1.0.0
+ * Description: Overview and CSV export of all users, including the number of publications and the date of the most recent publication. Can be found under Tools > Author export.
+ * Version: 1.1.0
  * Author: Gyurka Jansen
  * Requires at least: 5.0
  * Requires PHP: 7.4
+ * License: GPL-2.0-or-later
+ * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -55,7 +56,8 @@ class Author_Export {
 
 		$sql = $wpdb->prepare(
 			"SELECT u.ID, u.display_name AS name,
-			        COUNT(p.ID) AS number
+			        COUNT(p.ID) AS number,
+			        MAX(p.post_date) AS last
 			 FROM {$wpdb->users} u
 			 LEFT JOIN {$wpdb->posts} p
 			   ON p.post_author = u.ID
@@ -68,6 +70,10 @@ class Author_Export {
 		);
 
 		return $wpdb->get_results( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+	}
+
+	private static function format_date( $date ) {
+		return $date ? mysql2date( 'Y-m-d H:i', $date ) : '';
 	}
 
 	public static function render_page() {
@@ -123,6 +129,7 @@ class Author_Export {
 					<tr>
 						<th>Name</th>
 						<th>Number of publications</th>
+						<th>Last publication</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -130,6 +137,7 @@ class Author_Export {
 						<tr>
 							<td><a href="<?php echo esc_url( get_edit_user_link( $r->ID ) ); ?>"><?php echo esc_html( $r->name ); ?></a></td>
 							<td><?php echo esc_html( $r->number ); ?></td>
+							<td><?php echo esc_html( self::format_date( $r->last ) ); ?></td>
 						</tr>
 					<?php endforeach; ?>
 				</tbody>
@@ -156,9 +164,9 @@ class Author_Export {
 		$out = fopen( 'php://output', 'w' );
 		fwrite( $out, "\xEF\xBB\xBF" ); // To use Excel UTF-8
 
-		fputcsv( $out, [ 'Name', 'Number of Publications' ], ',' );
+		fputcsv( $out, [ 'Name', 'Number of Publications', 'Last Publication' ], ',' );
 		foreach ( $rows as $r ) {
-			fputcsv( $out, [ $r->name, (int) $r->number ], ',' );
+			fputcsv( $out, [ $r->name, (int) $r->number, self::format_date( $r->last ) ], ',' );
 		}
 
 		fclose( $out );
