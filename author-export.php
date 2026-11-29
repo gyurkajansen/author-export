@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Author Export
  * Description: Overview and CSV export of all users, including the number of publications and the date of the most recent publication. Can be found under Tools > Author export.
- * Version: 2.0.0
+ * Version: 2.0.1
  * Author: Gyurka Jansen
  * Requires at least: 5.0
  * Requires PHP: 7.4
@@ -46,7 +46,8 @@ class Author_Export {
 	 * Get filters from request.
 	 */
 	private static function get_args() {
-		$post_type = isset( $_REQUEST['post_type'] ) ? sanitize_key( wp_unslash( $_REQUEST['post_type'] ) ) : 'post';
+		// Not named "post_type": wp-admin reserves that and then cannot find this page.
+		$post_type = isset( $_REQUEST['ae_post_type'] ) ? sanitize_key( wp_unslash( $_REQUEST['ae_post_type'] ) ) : 'post';
 		if ( ! post_type_exists( $post_type ) ) {
 			$post_type = 'post';
 		}
@@ -157,7 +158,7 @@ class Author_Export {
 		// Settings that are kept when switching tabs.
 		$tab_args = [
 			'page'         => self::SLUG,
-			'post_type'    => $post_type,
+			'ae_post_type' => $post_type,
 			'only_authors' => $only_authors ? 1 : 0,
 			'empty_years'  => $empty_years ? 1 : 0,
 			'scale'        => $scale,
@@ -171,7 +172,7 @@ class Author_Export {
 			add_query_arg(
 				[
 					'action'       => 'author_export_csv',
-					'post_type'    => $post_type,
+					'ae_post_type' => $post_type,
 					'only_authors' => $only_authors ? 1 : 0,
 					'empty_years'  => $empty_years ? 1 : 0,
 				],
@@ -194,7 +195,7 @@ class Author_Export {
 				<input type="hidden" name="tab" value="<?php echo esc_attr( $tab ); ?>">
 				<label>
 					Post type:
-					<select name="post_type">
+					<select name="ae_post_type">
 						<?php foreach ( $post_types as $pt ) : ?>
 							<option value="<?php echo esc_attr( $pt->name ); ?>" <?php selected( $post_type, $pt->name ); ?>>
 								<?php echo esc_html( $pt->labels->name ); ?>

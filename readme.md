@@ -1,6 +1,6 @@
 # Author Export
 
-Version: 2.0.0
+Version: 2.0.1
 
 A WordPress plugin that gives an overview of all users and their publications, with CSV export.
 
@@ -26,6 +26,9 @@ GPL-2.0-or-later. See [LICENSE](LICENSE).
 * Small additions?
 
 # Version History
+
+## 2.0.1
+* Fixed "Cannot load author-export" error when using the filter or switching tabs
 
 ## 2.0.0
 * Added heatmap tab
