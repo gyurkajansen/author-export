@@ -1,6 +1,6 @@
 # Author Export
 
-Version: 1.1.0
+Version: 1.2.0
 
 ## Author info
 Author: Gyurka Jansen   
@@ -14,8 +14,13 @@ GPL-2.0-or-later. See [LICENSE](LICENSE).
 
 # Version History
 
+## 1.2.0
+* Added number of publications per calendar year, in the table and the CSV
+
 ## 1.1.0
 * Added date of last publication, as first intended
+* Added Licencing
 
 ## 1.0.0 - March 2020
 * Easy, usable export for authors
+* Formerly https://latetotheparty.nl/

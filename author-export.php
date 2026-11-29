@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Author Export
  * Description: Overview and CSV export of all users, including the number of publications and the date of the most recent publication. Can be found under Tools > Author export.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Author: Gyurka Jansen
  * Requires at least: 5.0
  * Requires PHP: 7.4
@@ -72,6 +72,41 @@ class Author_Export {
 		return $wpdb->get_results( $sql ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 	}
 
+	/**
+	 * Publications per user per calendar year.
+	 *
+	 * Returns the list of years (first to last, without gaps)
+	 * and the counts as [ user ID ][ year ] => number.
+	 */
+	private static function get_year_counts( $post_type ) {
+		global $wpdb;
+
+		$sql = $wpdb->prepare(
+			"SELECT p.post_author AS user_id,
+			        YEAR(p.post_date) AS year,
+			        COUNT(p.ID) AS number
+			 FROM {$wpdb->posts} p
+			 INNER JOIN {$wpdb->users} u
+			   ON u.ID = p.post_author
+			 WHERE p.post_type = %s
+			   AND p.post_status = 'publish'
+			   AND YEAR(p.post_date) > 0
+			 GROUP BY p.post_author, YEAR(p.post_date)",
+			$post_type
+		);
+
+		$counts = [];
+		$found  = [];
+		foreach ( $wpdb->get_results( $sql ) as $r ) { // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+			$counts[ (int) $r->user_id ][ (int) $r->year ] = (int) $r->number;
+			$found[] = (int) $r->year;
+		}
+
+		$years = $found ? range( min( $found ), max( $found ) ) : [];
+
+		return [ $years, $counts ];
+	}
+
 	private static function format_date( $date ) {
 		return $date ? mysql2date( 'Y-m-d H:i', $date ) : '';
 	}
@@ -84,6 +119,8 @@ class Author_Export {
 		list( $post_type, $only_authors ) = self::get_args();
 		$rows       = self::get_rows( $post_type, $only_authors );
 		$post_types = get_post_types( [ 'public' => true ], 'objects' );
+
+		list( $years, $year_counts ) = self::get_year_counts( $post_type );
 
 		$csv_url = wp_nonce_url(
 			add_query_arg(
@@ -124,24 +161,32 @@ class Author_Export {
 
 			<p><?php echo esc_html( count( $rows ) ); ?> users</p>
 
-			<table class="widefat striped">
-				<thead>
-					<tr>
-						<th>Name</th>
-						<th>Number of publications</th>
-						<th>Last publication</th>
-					</tr>
-				</thead>
-				<tbody>
-					<?php foreach ( $rows as $r ) : ?>
+			<div style="overflow-x:auto;">
+				<table class="widefat striped">
+					<thead>
 						<tr>
-							<td><a href="<?php echo esc_url( get_edit_user_link( $r->ID ) ); ?>"><?php echo esc_html( $r->name ); ?></a></td>
-							<td><?php echo esc_html( $r->number ); ?></td>
-							<td><?php echo esc_html( self::format_date( $r->last ) ); ?></td>
+							<th>Name</th>
+							<th>Number of publications</th>
+							<th>Last publication</th>
+							<?php foreach ( $years as $year ) : ?>
+								<th><?php echo esc_html( $year ); ?></th>
+							<?php endforeach; ?>
 						</tr>
-					<?php endforeach; ?>
-				</tbody>
-			</table>
+					</thead>
+					<tbody>
+						<?php foreach ( $rows as $r ) : ?>
+							<tr>
+								<td><a href="<?php echo esc_url( get_edit_user_link( $r->ID ) ); ?>"><?php echo esc_html( $r->name ); ?></a></td>
+								<td><?php echo esc_html( $r->number ); ?></td>
+								<td><?php echo esc_html( self::format_date( $r->last ) ); ?></td>
+								<?php foreach ( $years as $year ) : ?>
+									<td><?php echo esc_html( $year_counts[ (int) $r->ID ][ $year ] ?? 0 ); ?></td>
+								<?php endforeach; ?>
+							</tr>
+						<?php endforeach; ?>
+					</tbody>
+				</table>
+			</div>
 		</div>
 		<?php
 	}
@@ -155,6 +200,8 @@ class Author_Export {
 		list( $post_type, $only_authors ) = self::get_args();
 		$rows = self::get_rows( $post_type, $only_authors );
 
+		list( $years, $year_counts ) = self::get_year_counts( $post_type );
+
 		$filename = sprintf( 'author-%s-%s.csv', $post_type, gmdate( 'Y-m-d' ) );
 
 		nocache_headers();
@@ -164,9 +211,13 @@ class Author_Export {
 		$out = fopen( 'php://output', 'w' );
 		fwrite( $out, "\xEF\xBB\xBF" ); // To use Excel UTF-8
 
-		fputcsv( $out, [ 'Name', 'Number of Publications', 'Last Publication' ], ',' );
+		fputcsv( $out, array_merge( [ 'Name', 'Number of Publications', 'Last Publication' ], $years ), ',' );
 		foreach ( $rows as $r ) {
-			fputcsv( $out, [ $r->name, (int) $r->number, self::format_date( $r->last ) ], ',' );
+			$line = [ $r->name, (int) $r->number, self::format_date( $r->last ) ];
+			foreach ( $years as $year ) {
+				$line[] = $year_counts[ (int) $r->ID ][ $year ] ?? 0;
+			}
+			fputcsv( $out, $line, ',' );
 		}
 
 		fclose( $out );
