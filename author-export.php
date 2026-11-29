@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Author Export
  * Description: Overview and CSV export of all users, including the number of publications and the date of the most recent publication. Can be found under Tools > Author export.
- * Version: 1.2.1
+ * Version: 1.3.0
  * Author: Gyurka Jansen
  * Requires at least: 5.0
  * Requires PHP: 7.4
@@ -42,8 +42,10 @@ class Author_Export {
 			$post_type = 'post';
 		}
 		$only_authors = ! empty( $_REQUEST['only_authors'] );
+		// On by default: only off when the request explicitly says so.
+		$empty_years = ! isset( $_REQUEST['empty_years'] ) || ! empty( $_REQUEST['empty_years'] );
 
-		return [ $post_type, $only_authors ];
+		return [ $post_type, $only_authors, $empty_years ];
 	}
 
 	/**
@@ -75,10 +77,12 @@ class Author_Export {
 	/**
 	 * Publications per user per calendar year.
 	 *
-	 * Returns the list of years (first to last, without gaps)
-	 * and the counts as [ user ID ][ year ] => number.
+	 * Returns the list of years and the counts as
+	 * [ user ID ][ year ] => number. With $empty_years the list runs
+	 * from first to last year without gaps, otherwise it only holds
+	 * years with at least one publication.
 	 */
-	private static function get_year_counts( $post_type ) {
+	private static function get_year_counts( $post_type, $empty_years ) {
 		global $wpdb;
 
 		$sql = $wpdb->prepare(
@@ -102,7 +106,12 @@ class Author_Export {
 			$found[] = (int) $r->year;
 		}
 
-		$years = $found ? range( min( $found ), max( $found ) ) : [];
+		$years = array_unique( $found );
+		sort( $years );
+
+		if ( $empty_years && $years ) {
+			$years = range( min( $years ), max( $years ) );
+		}
 
 		return [ $years, $counts ];
 	}
@@ -116,11 +125,11 @@ class Author_Export {
 			wp_die( 'No access.' );
 		}
 
-		list( $post_type, $only_authors ) = self::get_args();
+		list( $post_type, $only_authors, $empty_years ) = self::get_args();
 		$rows       = self::get_rows( $post_type, $only_authors );
 		$post_types = get_post_types( [ 'public' => true ], 'objects' );
 
-		list( $years, $year_counts ) = self::get_year_counts( $post_type );
+		list( $years, $year_counts ) = self::get_year_counts( $post_type, $empty_years );
 
 		$csv_url = wp_nonce_url(
 			add_query_arg(
@@ -128,6 +137,7 @@ class Author_Export {
 					'action'       => 'author_export_csv',
 					'post_type'    => $post_type,
 					'only_authors' => $only_authors ? 1 : 0,
+					'empty_years'  => $empty_years ? 1 : 0,
 				],
 				admin_url( 'admin-post.php' )
 			),
@@ -135,7 +145,7 @@ class Author_Export {
 		);
 		?>
 		<div class="wrap">
-			<h1>author export</h1>
+			<h1>Author export</h1>
 
 			<form method="get" style="margin:1em 0;">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::SLUG ); ?>">
@@ -153,6 +163,13 @@ class Author_Export {
 				<label>
 					<input type="checkbox" name="only_authors" value="1" <?php checked( $only_authors ); ?>>
 					Only users with publications
+				</label>
+				&nbsp;
+				<label>
+					<?php // An unchecked box sends nothing, so the hidden field supplies the "off" value. ?>
+					<input type="hidden" name="empty_years" value="0">
+					<input type="checkbox" name="empty_years" value="1" <?php checked( $empty_years ); ?>>
+					Show empty years
 				</label>
 				&nbsp;
 				<button class="button">Filter</button>
@@ -197,10 +214,10 @@ class Author_Export {
 		}
 		check_admin_referer( 'author_export_csv' );
 
-		list( $post_type, $only_authors ) = self::get_args();
+		list( $post_type, $only_authors, $empty_years ) = self::get_args();
 		$rows = self::get_rows( $post_type, $only_authors );
 
-		list( $years, $year_counts ) = self::get_year_counts( $post_type );
+		list( $years, $year_counts ) = self::get_year_counts( $post_type, $empty_years );
 
 		$filename = sprintf( 'author-%s-%s.csv', $post_type, gmdate( 'Y-m-d' ) );
 
