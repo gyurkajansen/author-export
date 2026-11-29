@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Author Export
  * Description: Overview and CSV export of all users, including the number of publications and the date of the most recent publication. Can be found under Tools > Author export.
- * Version: 1.2.0
+ * Version: 1.2.1
  * Author: Gyurka Jansen
  * Requires at least: 5.0
  * Requires PHP: 7.4
@@ -25,8 +25,8 @@ class Author_Export {
 
 	public static function menu() {
 		add_management_page(
-			'author export',
-			'author export',
+			'Author export',
+			'Author export',
 			'list_users',
 			self::SLUG,
 			[ __CLASS__, 'render_page' ]
