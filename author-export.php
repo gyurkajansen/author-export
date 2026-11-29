@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Author Export
  * Description: Overview and CSV export of all users, including the number of publications and the date of the most recent publication. Can be found under Tools > Author export.
- * Version: 1.3.0
+ * Version: 2.0.0
  * Author: Gyurka Jansen
  * Requires at least: 5.0
  * Requires PHP: 7.4
@@ -17,6 +17,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Author_Export {
 
 	const SLUG = 'author-export';
+
+	// Heatmap steps from low to high: [ background, text ].
+	const HEAT_COLORS = [
+		[ '#e6f1fb', '#042c53' ],
+		[ '#b5d4f4', '#042c53' ],
+		[ '#85b7eb', '#042c53' ],
+		[ '#185fa5', '#ffffff' ],
+		[ '#0c447c', '#ffffff' ],
+	];
 
 	public static function init() {
 		add_action( 'admin_menu', [ __CLASS__, 'menu' ] );
@@ -46,6 +55,19 @@ class Author_Export {
 		$empty_years = ! isset( $_REQUEST['empty_years'] ) || ! empty( $_REQUEST['empty_years'] );
 
 		return [ $post_type, $only_authors, $empty_years ];
+	}
+
+	/**
+	 * Get the active tab and the heatmap color scale from the request.
+	 */
+	private static function get_view() {
+		$tab   = isset( $_REQUEST['tab'] ) ? sanitize_key( wp_unslash( $_REQUEST['tab'] ) ) : 'overview';
+		$scale = isset( $_REQUEST['scale'] ) ? sanitize_key( wp_unslash( $_REQUEST['scale'] ) ) : 'table';
+
+		return [
+			'heatmap' === $tab ? 'heatmap' : 'overview',
+			'author' === $scale ? 'author' : 'table',
+		];
 	}
 
 	/**
@@ -130,6 +152,20 @@ class Author_Export {
 		$post_types = get_post_types( [ 'public' => true ], 'objects' );
 
 		list( $years, $year_counts ) = self::get_year_counts( $post_type, $empty_years );
+		list( $tab, $scale )         = self::get_view();
+
+		// Settings that are kept when switching tabs.
+		$tab_args = [
+			'page'         => self::SLUG,
+			'post_type'    => $post_type,
+			'only_authors' => $only_authors ? 1 : 0,
+			'empty_years'  => $empty_years ? 1 : 0,
+			'scale'        => $scale,
+		];
+		$tabs     = [
+			'overview' => 'Overview',
+			'heatmap'  => 'Heatmap',
+		];
 
 		$csv_url = wp_nonce_url(
 			add_query_arg(
@@ -147,8 +183,15 @@ class Author_Export {
 		<div class="wrap">
 			<h1>Author export</h1>
 
+			<nav class="nav-tab-wrapper">
+				<?php foreach ( $tabs as $key => $label ) : ?>
+					<a class="nav-tab<?php echo $tab === $key ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( $tab_args + [ 'tab' => $key ], admin_url( 'tools.php' ) ) ); ?>"><?php echo esc_html( $label ); ?></a>
+				<?php endforeach; ?>
+			</nav>
+
 			<form method="get" style="margin:1em 0;">
 				<input type="hidden" name="page" value="<?php echo esc_attr( self::SLUG ); ?>">
+				<input type="hidden" name="tab" value="<?php echo esc_attr( $tab ); ?>">
 				<label>
 					Post type:
 					<select name="post_type">
@@ -172,39 +215,141 @@ class Author_Export {
 					Show empty years
 				</label>
 				&nbsp;
+				<?php if ( 'heatmap' === $tab ) : ?>
+					<label>
+						Color scale:
+						<select name="scale">
+							<option value="table" <?php selected( $scale, 'table' ); ?>>Whole table</option>
+							<option value="author" <?php selected( $scale, 'author' ); ?>>Per author</option>
+						</select>
+					</label>
+					&nbsp;
+				<?php else : ?>
+					<input type="hidden" name="scale" value="<?php echo esc_attr( $scale ); ?>">
+				<?php endif; ?>
 				<button class="button">Filter</button>
 				<a class="button button-primary" href="<?php echo esc_url( $csv_url ); ?>">Download CSV</a>
 			</form>
 
 			<p><?php echo esc_html( count( $rows ) ); ?> users</p>
 
-			<div style="overflow-x:auto;">
-				<table class="widefat striped">
-					<thead>
+			<?php
+			if ( 'heatmap' === $tab ) {
+				self::render_heatmap( $rows, $years, $year_counts, $scale );
+			} else {
+				self::render_overview( $rows, $years, $year_counts );
+			}
+			?>
+		</div>
+		<?php
+	}
+
+	private static function render_overview( $rows, $years, $year_counts ) {
+		?>
+		<div style="overflow-x:auto;">
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th>Name</th>
+						<th>Number of publications</th>
+						<th>Last publication</th>
+						<?php foreach ( $years as $year ) : ?>
+							<th><?php echo esc_html( $year ); ?></th>
+						<?php endforeach; ?>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( $rows as $r ) : ?>
 						<tr>
-							<th>Name</th>
-							<th>Number of publications</th>
-							<th>Last publication</th>
+							<td><a href="<?php echo esc_url( get_edit_user_link( $r->ID ) ); ?>"><?php echo esc_html( $r->name ); ?></a></td>
+							<td><?php echo esc_html( $r->number ); ?></td>
+							<td><?php echo esc_html( self::format_date( $r->last ) ); ?></td>
 							<?php foreach ( $years as $year ) : ?>
-								<th><?php echo esc_html( $year ); ?></th>
+								<td><?php echo esc_html( $year_counts[ (int) $r->ID ][ $year ] ?? 0 ); ?></td>
 							<?php endforeach; ?>
 						</tr>
-					</thead>
-					<tbody>
-						<?php foreach ( $rows as $r ) : ?>
-							<tr>
-								<td><a href="<?php echo esc_url( get_edit_user_link( $r->ID ) ); ?>"><?php echo esc_html( $r->name ); ?></a></td>
-								<td><?php echo esc_html( $r->number ); ?></td>
-								<td><?php echo esc_html( self::format_date( $r->last ) ); ?></td>
-								<?php foreach ( $years as $year ) : ?>
-									<td><?php echo esc_html( $year_counts[ (int) $r->ID ][ $year ] ?? 0 ); ?></td>
-								<?php endforeach; ?>
-							</tr>
-						<?php endforeach; ?>
-					</tbody>
-				</table>
-			</div>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
 		</div>
+		<?php
+	}
+
+	/**
+	 * Background and text color for a heatmap cell.
+	 *
+	 * The count is placed in one of five steps, relative to $max.
+	 */
+	private static function cell_style( $number, $max ) {
+		if ( ! $number ) {
+			return 'background:#f0f0f1;color:#646970;';
+		}
+
+		$level = (int) ceil( $number / $max * count( self::HEAT_COLORS ) ) - 1;
+		list( $background, $text ) = self::HEAT_COLORS[ $level ];
+
+		return "background:{$background};color:{$text};";
+	}
+
+	private static function render_heatmap( $rows, $years, $year_counts, $scale ) {
+		if ( ! $years ) {
+			echo '<p>No publications found for this post type.</p>';
+			return;
+		}
+
+		// Highest count of one author in one year, among the listed users.
+		$table_max = 0;
+		foreach ( $rows as $r ) {
+			$table_max = max( $table_max, max( $year_counts[ (int) $r->ID ] ?? [ 0 ] ) );
+		}
+		?>
+		<div style="overflow-x:auto;">
+			<table class="widefat" style="border-collapse:separate;border-spacing:2px;">
+				<thead>
+					<tr>
+						<th>Name</th>
+						<?php foreach ( $years as $year ) : ?>
+							<th style="text-align:center;"><?php echo esc_html( $year ); ?></th>
+						<?php endforeach; ?>
+						<th style="text-align:right;">Total</th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( $rows as $r ) : ?>
+						<?php
+						$counts = $year_counts[ (int) $r->ID ] ?? [];
+						$max    = 'author' === $scale ? max( $counts ?: [ 0 ] ) : $table_max;
+						?>
+						<tr>
+							<td><a href="<?php echo esc_url( get_edit_user_link( $r->ID ) ); ?>"><?php echo esc_html( $r->name ); ?></a></td>
+							<?php foreach ( $years as $year ) : ?>
+								<?php $number = $counts[ $year ] ?? 0; ?>
+								<td style="text-align:center;<?php echo esc_attr( self::cell_style( $number, $max ) ); ?>"><?php echo esc_html( $number ); ?></td>
+							<?php endforeach; ?>
+							<td style="text-align:right;"><strong><?php echo esc_html( $r->number ); ?></strong></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		</div>
+
+		<p style="display:flex;align-items:center;gap:3px;">
+			<span style="margin-right:4px;">Fewer</span>
+			<?php foreach ( self::HEAT_COLORS as $color ) : ?>
+				<span style="display:inline-block;width:18px;height:12px;background:<?php echo esc_attr( $color[0] ); ?>;"></span>
+			<?php endforeach; ?>
+			<span style="margin-left:4px;">More</span>
+		</p>
+		<p class="description">
+			<?php if ( 'author' === $scale ) : ?>
+				Colors are relative to each author's own best year, so they cannot be compared between authors.
+			<?php else : ?>
+				Colors are relative to the highest count in the whole table.
+			<?php endif; ?>
+			<?php if ( in_array( (int) current_time( 'Y' ), $years, true ) ) : ?>
+				The current year is not over yet.
+			<?php endif; ?>
+		</p>
 		<?php
 	}
 

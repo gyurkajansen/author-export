@@ -1,6 +1,6 @@
 # Author Export
 
-Version: 1.3.0
+Version: 2.0.0
 
 A WordPress plugin that gives an overview of all users and their publications, with CSV export.
 
@@ -8,6 +8,7 @@ A WordPress plugin that gives an overview of all users and their publications, w
 * For each user: name, total number of publications and date of the last publication
 * Number of publications per calendar year
 * Option to show or hide empty years (shown by default)
+* Heatmap tab with publications per author per year, with a color scale for the whole table or per author
 * Filter by post type
 * Option to show only users with publications
 * Download the results as a CSV file
@@ -25,6 +26,9 @@ GPL-2.0-or-later. See [LICENSE](LICENSE).
 * Small additions?
 
 # Version History
+
+## 2.0.0
+* Added heatmap tab
 
 ## 1.3.0
 * Added option to hide years without publications
